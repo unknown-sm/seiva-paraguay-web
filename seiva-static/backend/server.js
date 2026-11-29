@@ -2903,7 +2903,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS etiquetas (
   nombre TEXT NOT NULL UNIQUE,
   creado TEXT DEFAULT (datetime('now'))
 )`);
-["nuevo", "popular", "oferta", "combo", "envio_gratis", "mas_vendido", "2x1", "3x2"].forEach(function (n) {
+["nuevo", "popular", "oferta", "combo", "envio_gratis", "mas_vendido", "2x1", "3x2", "2x150"].forEach(function (n) {
   try { db.prepare("INSERT OR IGNORE INTO etiquetas (nombre) VALUES (?)").run(n); } catch (e) {}
 });
 

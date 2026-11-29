@@ -154,8 +154,11 @@ export function getProductBadges(product: Product): { label: string; color: stri
     mas_vendido: { label: 'Más vendido', color: '#8B5CF6' },
     '2x1': { label: '2x1', color: '#EC4899' },
     '3x2': { label: '3x2', color: '#F97316' },
+    '2x150': { label: '2x150', color: '#EC4899' },
   }
-  const badges = (product.etiquetas || []).map(t => badgeMap[t]).filter(Boolean)
+  const badges = (product.etiquetas || [])
+    .map(t => badgeMap[t] || (t ? { label: t, color: '#2D6A4F' } : null))
+    .filter((b): b is { label: string; color: string } => Boolean(b))
   if (product.delivery_gratis) {
     badges.push({ label: 'Delivery gratis', color: '#10B981' })
   }
