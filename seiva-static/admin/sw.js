@@ -55,9 +55,18 @@ self.addEventListener("push", function(e) {
 
 self.addEventListener("notificationclick", function(e) {
   e.notification.close();
-  var url = e.notification.data && e.notification.data.url ? e.notification.data.url : "/bd-backpanel/";
+  var rawUrl = e.notification.data && e.notification.data.url ? e.notification.data.url : "/bd-backpanel/";
+  // Normalizar rutas legacy (/admin...) al scope real del PWA (/bd-backpanel/)
+  if (rawUrl.indexOf("/admin") === 0) {
+    rawUrl = rawUrl.replace(/^\/admin\/?/, "/bd-backpanel/").replace("tab=historico", "tab=ventas");
+  }
+  if (rawUrl.indexOf("/bd-backpanel") !== 0) {
+    rawUrl = "/bd-backpanel/";
+  }
+  var targetUrl = new URL(rawUrl, self.location.origin).href;
+
   e.waitUntil(
-    self.clients.matchAll({ type: "window" }).then(function(clients) {
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function(clients) {
       var found = null;
       for (var i = 0; i < clients.length; i++) {
         if (clients[i].url.indexOf("/bd-backpanel") !== -1) {
@@ -66,11 +75,18 @@ self.addEventListener("notificationclick", function(e) {
         }
       }
       if (found) {
-        found.focus();
-        found.postMessage({ type: "navigate", url: url });
-      } else {
-        return self.clients.openWindow(url);
+        return found.focus().then(function(client) {
+          if (client && typeof client.navigate === "function") {
+            return client.navigate(targetUrl);
+          }
+          if (client) {
+            client.postMessage({ type: "navigate", url: targetUrl });
+          }
+        }).catch(function() {
+          return self.clients.openWindow(targetUrl);
+        });
       }
+      return self.clients.openWindow(targetUrl);
     })
   );
 });

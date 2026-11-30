@@ -977,7 +977,7 @@ app.post("/api/push/test", auth, (req, res) => {
   sendPushNotification(
     "Seiva Admin - Prueba",
     "Si ves esto, las notificaciones funcionan!",
-    "/admin?tab=pedidos"
+    "/bd-backpanel/?tab=pedidos"
   );
   res.json({ ok: true, subscribers: db.prepare("SELECT COUNT(*) as c FROM push_subs").get().c });
 });
@@ -2387,7 +2387,7 @@ app.post("/api/ventas", auth, (req, res) => {
   sendPushNotification(
     "Venta registrada #" + result.lastInsertRowid,
     (cliente || "Cliente") + " — Gs." + (total || 0).toLocaleString("es-PY") + " — " + noms,
-    "/admin?tab=historico"
+    "/bd-backpanel/?tab=ventas"
   );
   broadcastEvent("new-venta", { id: result.lastInsertRowid, cliente: cliente, total: total || 0 });
 });
@@ -2660,7 +2660,7 @@ app.post("/api/pedidos", pedidoLimiter, (req, res) => {
   sendPushNotification(
     "Nuevo pedido #" + result.lastInsertRowid,
     cliente + " — Gs." + (total || 0).toLocaleString("es-PY") + " — " + prodNames,
-    "/admin?tab=pedidos"
+    "/bd-backpanel/?tab=pedidos"
   );
   broadcastEvent("new-pedido", { id: result.lastInsertRowid, cliente: cliente, total: total || 0 });
 });

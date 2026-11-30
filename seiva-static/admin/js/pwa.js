@@ -22,7 +22,7 @@ var PWA = (function() {
     // descartar un SW obsoleto (que fetched recursos externos / servia HTML
     // cacheado con CSP viejo) e instalar el limpio. Subir el numero al
     // cambiar sw.js.
-    navigator.serviceWorker.register("/bd-backpanel/sw.js?v=4", { scope: "/bd-backpanel/" })
+    navigator.serviceWorker.register("/bd-backpanel/sw.js?v=5", { scope: "/bd-backpanel/" })
       .then(function(reg) {
         console.log("SW registrado:", reg.scope);
         // Suscribir a push notifications (si hay soporte)
@@ -41,7 +41,11 @@ var PWA = (function() {
         playCashSound();
       }
       if (e.data && e.data.type === "navigate" && e.data.url) {
-        window.location.href = e.data.url;
+        var navUrl = e.data.url;
+        if (navUrl.indexOf("/admin") === 0) {
+          navUrl = navUrl.replace(/^\/admin\/?/, "/bd-backpanel/").replace("tab=historico", "tab=ventas");
+        }
+        window.location.href = navUrl;
       }
     });
   }
