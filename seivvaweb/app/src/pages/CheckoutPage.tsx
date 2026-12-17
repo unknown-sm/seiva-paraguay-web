@@ -57,6 +57,7 @@ export default function CheckoutPage() {
     telefono: string
     codigoPais: string
     metodoPago: string
+    whatsappUrl: string
   } | null>(null)
   const [crossSell, setCrossSell] = useState<Product[]>([])
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -217,6 +218,31 @@ export default function CheckoutPage() {
         metodo_pago: metodoPago,
       })
       setPedidoId(result.id)
+
+      // Precomputar mensaje y URL de WhatsApp ANTES de clearCart (captura items en closure seguro)
+      const lines = items.map(i => {
+        const unit = getEffectiveUnitPrice(i)
+        const lineTotal = unit * i.quantity
+        const ahorro = (i.product.precio - unit) * i.quantity
+        let s = `• ${i.product.nombre} x${i.quantity} = ${formatPrice(lineTotal)}`
+        if (ahorro > 0) s += ` (ahorra ${formatPrice(ahorro)})`
+        return s
+      })
+      const envioLine = envioTipo === 'delivery'
+        ? (envioGratis ? '\n*Delivery:* Gratis' : `\n*Delivery:* ${formatPrice(envioCosto)}`)
+        : '\n*Envío:* Encomienda (a consultar)'
+      const metodoPagoLabel: Record<string, string> = {
+        whatsapp: 'WhatsApp (a coordinar)',
+        efectivo: 'Efectivo al recibir',
+        transferencia: 'Transferencia bancaria',
+        qr: 'Pago QR',
+      }
+      const rucLine = ruc ? `\n*RUC:* ${ruc}` : ''
+      const msg = encodeURIComponent(
+        `Hola Seiva! Acabo de hacer el pedido #${result.id}:\n\n${lines.join('\n')}${envioLine}\n\n*Total: ${formatPrice(totalConEnvio)}*\n\n*Cliente:*\n${nombre} ${apellido}\n*Teléfono:* ${codigoPais} ${telefono}${rucLine}\n\n*Ciudad:* ${ciudad}\n*Departamento:* ${departamento}\n*Dirección:* ${direccion}\n\n*Pago:* ${metodoPagoLabel[metodoPago] || metodoPago}`
+      )
+      const whatsappUrl = `https://wa.me/595992120303?text=${msg}`
+
       // Snapshot del pedido ANTES de limpiar el carrito
       setPedidoCompletado({
         items: [...items],
@@ -233,6 +259,7 @@ export default function CheckoutPage() {
         telefono,
         codigoPais,
         metodoPago,
+        whatsappUrl,
       })
 
       // Cargar cross-sell basado en marcas del carrito
@@ -258,33 +285,10 @@ export default function CheckoutPage() {
         setCrossSell([])
       }
 
-      // Precomputar mensaje ANTES de clearCart (captura items en closure seguro)
-      const lines = items.map(i => {
-        const unit = getEffectiveUnitPrice(i)
-        const lineTotal = unit * i.quantity
-        const ahorro = (i.product.precio - unit) * i.quantity
-        let s = `• ${i.product.nombre} x${i.quantity} = ${formatPrice(lineTotal)}`
-        if (ahorro > 0) s += ` (ahorra ${formatPrice(ahorro)})`
-        return s
-      })
-      const envioLine = envioTipo === 'delivery'
-        ? (envioGratis ? '\n*Delivery:* Gratis' : `\n*Delivery:* ${formatPrice(envioCosto)}`)
-        : '\n*Envío:* Encomienda (a consultar)'
-      const metodoPagoLabel: Record<string, string> = {
-        whatsapp: 'WhatsApp (a coordinar)',
-        efectivo: 'Efectivo al recibir',
-        transferencia: 'Transferencia bancaria',
-        qr: 'Pago QR',
-      }
-      const rucLine = ruc ? `\n*RUC:* ${ruc}` : ''
-      const msg = encodeURIComponent(
-        `Hola Seiva! Acabo de hacer el pedido #${result.id}:\n\n${lines.join('\n')}${envioLine}\n\n*Total: ${formatPrice(totalConEnvio)}*\n\n*Cliente:*\n${nombre} ${apellido}\n*Teléfono:* ${codigoPais} ${telefono}${rucLine}\n\n*Ciudad:* ${ciudad}\n*Departamento:* ${departamento}\n*Dirección:* ${direccion}\n\n*Pago:* ${metodoPagoLabel[metodoPago] || metodoPago}`
-      )
-
       clearCart()
 
       setTimeout(() => {
-        window.open(`https://wa.me/595992120303?text=${msg}`, '_blank')
+        window.open(whatsappUrl, '_blank')
       }, 1500)
     } catch (e) {
       alert('Error al enviar el pedido. Intentá de nuevo.')
@@ -319,7 +323,7 @@ export default function CheckoutPage() {
               Te abrimos WhatsApp para que confirmes el pago y la entrega.
             </p>
             <a
-              href={`https://wa.me/595992120303?text=${encodeURIComponent(`Hola Seiva! Quiero confirmar mi pedido #${pedidoId}`)}`}
+              href={pedidoCompletado.whatsappUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 font-body font-semibold text-sm px-6 py-3 rounded-full"
