@@ -2649,7 +2649,20 @@ app.post("/api/pedidos", pedidoLimiter, (req, res) => {
   );
   // Reservar stock al crear el pedido: el producto pasa a "agotado" si llega a 0
   for (const p of productos) {
-    if (p.id && p.cantidad) {
+    if (!p.cantidad) continue;
+    if (p.variante_de && Number.isInteger(p.variante_idx)) {
+      // Repuesto/accesorio (variante): descuenta el stock de la variante,
+      // no el del producto base.
+      try {
+        const row = db.prepare("SELECT presentaciones FROM productos WHERE id = ?").get(p.variante_de);
+        const arr = JSON.parse((row && row.presentaciones) || "[]");
+        const v = arr[p.variante_idx];
+        if (v && typeof v.stock === "number") {
+          v.stock = Math.max(0, v.stock - p.cantidad);
+          db.prepare("UPDATE productos SET presentaciones = ? WHERE id = ?").run(JSON.stringify(arr), p.variante_de);
+        }
+      } catch (e) { console.warn("[Pedido] stock variante:", e.message); }
+    } else if (p.id > 0) {
       db.prepare("UPDATE productos SET stock = MAX(0, stock - ?) WHERE id = ?").run(p.cantidad, p.id);
     }
   }
@@ -2879,7 +2892,18 @@ app.patch("/api/pedidos/:id/estado", auth, (req, res) => {
   if (estado === "cancelado" && pedido.estado !== "cancelado") {
     if (reservado || pedido.estado === "confirmado") {
       for (const p of prods) {
-        if (p.id && p.cantidad) {
+        if (!p.cantidad) continue;
+        if (p.variante_de && Number.isInteger(p.variante_idx)) {
+          try {
+            const row = db.prepare("SELECT presentaciones FROM productos WHERE id = ?").get(p.variante_de);
+            const arr = JSON.parse((row && row.presentaciones) || "[]");
+            const v = arr[p.variante_idx];
+            if (v && typeof v.stock === "number") {
+              v.stock += p.cantidad;
+              db.prepare("UPDATE productos SET presentaciones = ? WHERE id = ?").run(JSON.stringify(arr), p.variante_de);
+            }
+          } catch (e) { console.warn("[Pedido] reponer stock variante:", e.message); }
+        } else if (p.id > 0) {
           db.prepare("UPDATE productos SET stock = stock + ? WHERE id = ?").run(p.cantidad, p.id);
         }
       }

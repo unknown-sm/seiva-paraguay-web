@@ -201,7 +201,10 @@ export default function CheckoutPage() {
           id: i.product.id,
           nombre: i.product.nombre,
           precio: unit,
-          cantidad: i.quantity
+          cantidad: i.quantity,
+          ...(i.product.variante_de !== undefined
+            ? { variante_de: i.product.variante_de, variante_idx: i.product.variante_idx }
+            : {})
         }
       })
       const { departamento, ciudad } = parseCiudadSeleccionada(ciudadSeleccionada)

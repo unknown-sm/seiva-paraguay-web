@@ -53,6 +53,9 @@ export interface Product {
   featured_order?: number;
   delivery_gratis?: boolean;
   variantes?: Variante[];
+  // Solo en ítems de carrito generados desde una variante (repuesto/accesorio)
+  variante_de?: number;
+  variante_idx?: number;
 }
 
 const IMAGE_BASE = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
@@ -205,6 +208,28 @@ export function getTierLabel(tier: PriceTier, product: Product): string {
   const price = product.precio - tier.descuento
   const range = tier.max_cantidad ? `${tier.min_cantidad}-${tier.max_cantidad}u` : `${tier.min_cantidad}+u`
   return `${range} ${formatPrice(price)}`
+}
+
+// Convierte una variante (ej. repuesto) en un ítem de carrito independiente.
+// El id es negativo y único por (producto, variante) para no chocar con el
+// producto base ni con otros productos del carrito; el pedido envía
+// variante_de/variante_idx para que el backend descuente el stock correcto.
+export function variantToCartProduct(product: Product, idx: number): Product {
+  const v = product.variantes?.[idx]
+  if (!v) return product
+  return {
+    ...product,
+    id: -(product.id * 100 + idx + 1),
+    nombre: `${product.nombre} - ${v.nombre}`,
+    precio: v.precio && v.precio > 0 ? v.precio : product.precio,
+    precio_anterior: null,
+    stock: v.stock === undefined ? product.stock : v.stock,
+    price_tiers: undefined,
+    marca_descuento: undefined,
+    variantes: undefined,
+    variante_de: product.id,
+    variante_idx: idx,
+  }
 }
 
 export function getBestDisplayPrice(product: Product): number {

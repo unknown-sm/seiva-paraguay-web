@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
-import { fetchProducts, type Product, formatPrice, getDiscountedPrice, getActiveTier, fixImageUrl, imageSrcSet } from '../services/api'
+import { fetchProducts, type Product, formatPrice, getDiscountedPrice, getActiveTier, fixImageUrl, imageSrcSet, variantToCartProduct } from '../services/api'
 import { useCart } from '../context/CartContext'
 import { useCurrentProduct } from '../context/CurrentProductContext'
 import { ShoppingCart, Minus, Plus, ChevronLeft, ChevronRight, Tag, Box, Info, Package, ChevronDown } from 'lucide-react'
@@ -30,6 +30,8 @@ export default function ProductoPage() {
   const [loading, setLoading] = useState(true)
   const [quantity, setQuantity] = useState(1)
   const [added, setAdded] = useState(false)
+  // null = producto principal; número = índice de variante (repuesto/accesorio)
+  const [selectedVar, setSelectedVar] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [showShort, setShowShort] = useState(false)
   const [showLong, setShowLong] = useState(false)
@@ -43,6 +45,8 @@ export default function ProductoPage() {
         // Try slug first, fallback to id for backward compat
         const found = data.find(p => p.slug === slug) || data.find(p => p.id === Number(slug))
         setProduct(found || null)
+        setSelectedVar(null)
+        setQuantity(1)
         setLoading(false)
       })
       .catch((err) => {
@@ -183,13 +187,19 @@ export default function ProductoPage() {
     )
   }
 
-  const descuento = product.precio_anterior
-    ? Math.round((1 - product.precio / product.precio_anterior) * 100)
+  // Producto "comprable": el principal o la variante elegida (repuesto/accesorio)
+  const variantes = product.variantes || []
+  const buyProduct = selectedVar !== null && variantes[selectedVar]
+    ? variantToCartProduct(product, selectedVar)
+    : product
+
+  const descuento = buyProduct.precio_anterior
+    ? Math.round((1 - buyProduct.precio / buyProduct.precio_anterior) * 100)
     : 0
 
-  const currentPrice = getDiscountedPrice(product, quantity)
-  const activeTier = getActiveTier(product, quantity)
-  const quantitySaving = product.precio - currentPrice
+  const currentPrice = getDiscountedPrice(buyProduct, quantity)
+  const activeTier = getActiveTier(buyProduct, quantity)
+  const quantitySaving = buyProduct.precio - currentPrice
 
   return (
     <main className="pt-24 pb-20" style={{ backgroundColor: 'var(--theme-bg, #FAF3E8)', minHeight: '100vh' }}>
@@ -255,7 +265,7 @@ export default function ProductoPage() {
 
           {/* Details */}
           <div className="flex flex-col justify-center">
-            {descuento > 0 && product.stock > 0 && (
+            {descuento > 0 && buyProduct.stock > 0 && (
               <span className="self-start font-body font-bold text-xs px-3 py-1.5 rounded-full mb-3" style={{ backgroundColor: '#2D6A4F', color: '#FFF' }}>
                 AHORRÁ {descuento}%
               </span>
@@ -303,14 +313,14 @@ export default function ProductoPage() {
               <span className="font-body font-bold" style={{ color: 'var(--theme-primary, #1B4332)', fontSize: 'clamp(28px, 3vw, 48px)' }}>
                 {formatPrice(currentPrice)}
               </span>
-              {currentPrice < product.precio && (
+              {currentPrice < buyProduct.precio && (
                 <span className="font-body text-sm sm:text-lg line-through" style={{ color: 'var(--theme-muted, #999)' }}>
-                  {formatPrice(product.precio)}
+                  {formatPrice(buyProduct.precio)}
                 </span>
               )}
-              {product.precio_anterior && currentPrice >= product.precio && (
+              {buyProduct.precio_anterior && currentPrice >= buyProduct.precio && (
                 <span className="font-body text-sm sm:text-lg line-through" style={{ color: 'var(--theme-muted, #999)' }}>
-                  {formatPrice(product.precio_anterior)}
+                  {formatPrice(buyProduct.precio_anterior)}
                 </span>
               )}
             </div>
@@ -320,16 +330,52 @@ export default function ProductoPage() {
               </p>
             )}
 
+            {/* Variantes: repuestos / accesorios / presentaciones */}
+            {variantes.length > 0 && (
+              <div className="mt-6">
+                <h3 className="font-body font-semibold text-sm mb-2" style={{ color: 'var(--theme-text, #3D2817)' }}>
+                  Elegí una opción
+                </h3>
+                <div className="flex flex-wrap gap-2">
+                  {[null, ...variantes.map((_, i) => i)].map(idx => {
+                    const isSel = selectedVar === idx
+                    const opt = idx === null ? null : variantes[idx]
+                    const agotada = idx === null ? product.stock <= 0 : (opt!.stock !== undefined && opt!.stock <= 0)
+                    const precio = idx === null ? product.precio : (opt!.precio || product.precio)
+                    return (
+                      <button
+                        key={idx === null ? 'base' : idx}
+                        type="button"
+                        disabled={agotada}
+                        onClick={() => { setSelectedVar(idx); setQuantity(1) }}
+                        className="font-body text-sm px-4 py-2 rounded-xl border transition-all text-left"
+                        style={{
+                          borderColor: isSel ? 'var(--theme-primary, #1B4332)' : 'var(--theme-border, #E8E0D5)',
+                          backgroundColor: isSel ? 'var(--theme-primary, #1B4332)' : 'transparent',
+                          color: isSel ? 'var(--theme-text-on-primary, #FFFFFF)' : 'var(--theme-text, #3D2817)',
+                          opacity: agotada ? 0.45 : 1,
+                          cursor: agotada ? 'not-allowed' : 'pointer',
+                        }}
+                      >
+                        <span className="block font-semibold">{idx === null ? 'Producto principal' : opt!.nombre}</span>
+                        <span className="block text-xs opacity-80">{formatPrice(precio)}{agotada ? ' · Agotado' : ''}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Quantity Discount Table */}
-            {product.stock > 0 && product.price_tiers && product.price_tiers.length > 0 && (
+            {buyProduct.stock > 0 && buyProduct.price_tiers && buyProduct.price_tiers.length > 0 && (
               <div className="mt-4 p-4 rounded-xl" style={{ backgroundColor: 'var(--theme-primary-bg-05, rgba(27,67,50,0.05))', border: '1px solid var(--theme-primary-bg-10, rgba(27,67,50,0.1))' }}>
                 <h3 className="font-body font-semibold text-sm mb-3 flex items-center gap-2" style={{ color: 'var(--theme-primary, #1B4332)' }}>
                   <Tag className="w-4 h-4" /> Descuento por cantidad
                 </h3>
                 <div className="space-y-1.5">
-                  {product.price_tiers.map((tier, i) => {
+                  {buyProduct.price_tiers.map((tier, i) => {
                     const isActive = activeTier === tier
-                    const tierPrice = product.precio - tier.descuento
+                    const tierPrice = buyProduct.precio - tier.descuento
                     return (
                       <div 
                         key={i} 
@@ -378,7 +424,7 @@ export default function ProductoPage() {
             )}
 
             {/* Quantity + Add to Cart */}
-            {product.stock > 0 ? (
+            {buyProduct.stock > 0 ? (
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 mt-8">
                 <div>
                   <div className="flex items-center gap-3">
@@ -394,9 +440,9 @@ export default function ProductoPage() {
                       <Plus className="w-4 h-4" />
                     </button>
                   </div>
-                  {product.price_tiers && product.price_tiers.length > 0 && (
+                  {buyProduct.price_tiers && buyProduct.price_tiers.length > 0 && (
                     <div className="flex gap-1.5 mt-2">
-                      {product.price_tiers.map((tier, i) => (
+                      {buyProduct.price_tiers.map((tier, i) => (
                         <button
                           key={i}
                           onClick={() => setQuantity(tier.min_cantidad)}
@@ -413,7 +459,7 @@ export default function ProductoPage() {
                     </div>
                   )}
                 </div>
-                <button onClick={() => { addItem(product, quantity); setAdded(true); setTimeout(() => setAdded(false), 2000) }}
+                <button onClick={() => { addItem(buyProduct, quantity); setAdded(true); setTimeout(() => setAdded(false), 2000) }}
                   className="inline-flex items-center justify-center gap-2 font-body font-semibold text-sm px-8 py-4 rounded-full transition-all duration-300 hover:scale-105 hover:opacity-90"
                   style={{ backgroundColor: 'var(--theme-primary, #1B4332)', color: 'var(--theme-text-on-primary, #FFFFFF)', boxShadow: '0 4px 16px var(--theme-primary-shadow, rgba(27,67,50,0.35))' }}>
                   <ShoppingCart className="w-4 h-4" />
@@ -433,9 +479,9 @@ export default function ProductoPage() {
 
             {/* Stock */}
             <div className="flex flex-wrap items-center gap-4 mt-4">
-              <span className="inline-flex items-center gap-1.5 font-body text-sm" style={{ color: product.stock > 0 ? '#2D6A4F' : '#E63946' }}>
+              <span className="inline-flex items-center gap-1.5 font-body text-sm" style={{ color: buyProduct.stock > 0 ? '#2D6A4F' : '#E63946' }}>
                 <Package className="w-4 h-4" />
-                {product.stock > 0 ? `${product.stock} disponibles` : 'Agotado'}
+                {buyProduct.stock > 0 ? `${buyProduct.stock} disponibles` : 'Agotado'}
               </span>
             </div>
 
